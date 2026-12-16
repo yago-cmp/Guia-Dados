@@ -56,3 +56,63 @@ for config in PIPELINES:
     )
 ```
 
+### Método do Script
+
+Usamos uma DAG de template, com alguns parâmetros em caixa alta. Eles serão substituídos por valores de forma dinâmica pelo Script de geração de DAGs. Esse valores estão dentro da pasta  `include/data` e possuem os 3 valores necessários: no caso, parte do id da dag, o intervalo e o input.
+
+**Template**
+```python
+with DAG(
+    f"process_DAG_ID_HOLDER",
+    start_date=datetime(2022, 1, 1),
+    schedule_interval="SCHEDULE_INTERVAL_HOLDER",
+    catchup=False,
+) as dag:
+
+    @task
+    def extract(filename):
+        return filename
+
+    @task
+    def process(filename):
+        return filename
+
+    @task
+    def send_email(filename):
+        print(filename)
+        return filename
+
+    send_email(process(extract("INPUT_HOLDER")))
+```
+
+**Script**
+```python
+import json
+import os
+import shutil
+import fileinput
+
+TEMPLATE_FILE = 'include/templates/process_file.py'
+
+for filename in os.listdir('include/data/'):
+    if filename.endswith('.json'):
+        config = json.load(open(f"include/data/{filename}"))
+        new_dagfile = f"dags/process_{config['dag_id']}.py"
+        shutil.copyfile(TEMPLATE_FILE, new_dagfile)
+        for line in fileinput.input(new_dagfile, inplace=True):
+            line = line.replace("DAG_ID_HOLDER", config['dag_id'])
+            line = line.replace("SCHEDULE_INTERVAL_HOLDER", config['schedule_interval'])
+            line = line.replace("INPUT_HOLDER", config['input'])
+            print(line, end="")
+```
+
+**Input File**
+```json
+{
+    "dag_id": "file_a",
+    "schedule_interval": "@hourly",
+    "input": "file_a.csv"
+}
+```
+
+Basta rodar o script em python, que as DAGs dinâmicas são geradas com os parâmetros desejados.
