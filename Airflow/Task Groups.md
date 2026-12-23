@@ -58,3 +58,51 @@ with DAG("my_dag") as dag:
 A Task se conecta a todas as Tasks root do grupo.
 #### TaskGroup -> Task
 Todas as Tasks finais do grupo se conectam à Task.
+
+### Fluxo de dados e dependências
+É possível passar parâmetros de entrada e de saída através de TaskGroups usando o decorator.
+```python
+@task
+def get_file_path():
+	return "/data/input.csv"
+
+@task_group
+def processamento (file_path: str):
+	@task
+	def read_file(path: str):
+		return dados
+	
+	@task
+	def tratar_dados(dados):
+		return dados_limpos
+	
+	return tratar_dados(read_file(file_path)) # <<< group usa o path recebido
+	
+processamento(get_file_path()) # <<< passa o path como parametro para um group
+```
+
+É possível, também, passar diversos parâmetros de saída, como por exemplo resultados de várias DAGs, como um dicionário. Isso permite às tasks de fora decidir exatamente qual dessas saídas usar. No exemplo abaixo, duas Tasks retornam dados diferentes através de um Group.
+```python
+@task_group
+def analytics_pipeline(data):
+    @task
+    def calculate_metrics(data):
+        return {"avg": 42.5, "count": 1000}
+
+    @task
+    def generate_summary(data):
+        return "Processing completed successfully"
+
+    # Return multiple outputs as dictionary
+    metrics = calculate_metrics(data)
+    summary = generate_summary(data)
+
+    return {
+        "metrics": metrics,
+        "summary": summary
+    }
+
+@task
+def create_report(results):
+    metrics = results["metrics"]
+```
